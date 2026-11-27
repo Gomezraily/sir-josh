@@ -1,0 +1,1593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CampusBite — Campus Food Hall Pre-Order & Queue System</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Tone.js for Subtle SMS/Alert Notification Chimes -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#fffbeb',
+              100: '#fef3c7',
+              500: '#f59e0b',
+              600: '#d97706',
+              700: '#b45309',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Custom scrollbar for sleek UI */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    @keyframes slideDown {
+      from { transform: translate(-50%, -120%); opacity: 0; }
+      to { transform: translate(-50%, 0); opacity: 1; }
+    }
+    .sms-toast {
+      animation: slideDown 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4); }
+      50% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+    }
+    .ready-glow {
+      animation: pulseGlow 2s infinite;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 font-sans antialiased selection:bg-amber-200 selection:text-amber-900">
+
+  <!-- SIMULATED SMS / PUSH NOTIFICATION BANNER -->
+  <div id="sms-banner-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md pointer-events-none flex flex-col gap-2"></div>
+
+  <!-- TOP SYSTEM CONTROL BAR (Role Switcher & Architecture Inspector) -->
+  <header class="sticky top-0 z-40 bg-slate-900 text-white border-b border-slate-800 shadow-md">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <!-- Brand Logo -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-slate-950 font-extrabold shadow-inner">
+          <i data-lucide="utensils" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold tracking-tight text-base sm:text-lg">CampusBite</span>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+              LIVE QUEUE DB
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400 hidden sm:block">Campus Food Hall Pre-Order & Cash/Load Queue System</p>
+        </div>
+      </div>
+
+      <!-- Role Switcher Tabs -->
+      <nav class="flex items-center bg-slate-800/90 p-1 rounded-xl border border-slate-700/80 overflow-x-auto max-w-full" aria-label="System Role Switcher">
+        <button onclick="switchRole('student')" id="tab-student" class="role-tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-amber-500 text-slate-950 shadow">
+          <i data-lucide="smartphone" class="w-4 h-4"></i>
+          <span>Student App</span>
+        </button>
+        <button onclick="switchRole('merchant')" id="tab-merchant" class="role-tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-300 hover:text-white">
+          <i data-lucide="chef-hat" class="w-4 h-4"></i>
+          <span>Vendor Kitchen</span>
+          <span id="merchant-badge" class="ml-0.5 px-1.5 py-0.2 text-[10px] rounded-full bg-rose-500 text-white font-bold">2</span>
+        </button>
+        <button onclick="switchRole('board')" id="tab-board" class="role-tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-300 hover:text-white">
+          <i data-lucide="tv" class="w-4 h-4"></i>
+          <span>Pickup Board</span>
+        </button>
+        <button onclick="switchRole('split')" id="tab-split" class="role-tab hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-300 hover:text-white">
+          <i data-lucide="columns" class="w-4 h-4"></i>
+          <span>Live Split-View</span>
+        </button>
+      </nav>
+
+      <!-- Utility Actions: DB Schema & Reset -->
+      <div class="flex items-center gap-2">
+        <button onclick="openSchemaModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition">
+          <i data-lucide="database" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span class="hidden md:inline">DB Schema & Hosting</span>
+          <span class="md:hidden">DB</span>
+        </button>
+        <button onclick="resetDemoDatabase()" title="Reset Demo Data" class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-950/60 text-slate-300 hover:text-rose-300 border border-slate-700 text-xs font-medium transition">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Reset</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN APPLICATION CONTAINER -->
+  <main id="app-root" class="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6">
+    <!-- Dynamic Views Rendered Here -->
+  </main>
+
+  <!-- ITEM CUSTOMIZATION MODAL -->
+  <div id="customize-modal" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
+      <div id="customize-modal-content"></div>
+    </div>
+  </div>
+
+  <!-- ORDER TICKET / QR RECEIPT MODAL -->
+  <div id="ticket-modal" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
+      <div id="ticket-modal-content"></div>
+    </div>
+  </div>
+
+  <!-- DATABASE SCHEMA & HOSTING ARCHITECTURE MODAL -->
+  <div id="schema-modal" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+    <div class="bg-white w-full max-w-4xl max-h-[90vh] rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-slate-200">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="server" class="w-5 h-5 text-amber-400"></i>
+          <div>
+            <h2 class="font-bold text-base sm:text-lg">Production Database Schema & Hosting Architecture</h2>
+            <p class="text-xs text-slate-400">PostgreSQL / Supabase Relational Model + Cash & Campus Load Ledger</p>
+          </div>
+        </div>
+        <button onclick="closeSchemaModal()" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 sm:p-6 overflow-y-auto space-y-6 text-sm">
+        <!-- Architecture Overview Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200">
+            <div class="font-bold text-amber-900 flex items-center gap-2 mb-1">
+              <i data-lucide="globe" class="w-4 h-4 text-amber-600"></i>
+              1. Frontend Hosting
+            </div>
+            <p class="text-xs text-amber-800 leading-relaxed">
+              Deploy as a Progressive Web App (PWA) on <strong>Vercel</strong> or <strong>Netlify</strong> with automatic HTTPS, edge caching, and mobile "Add to Home Screen" support.
+            </p>
+          </div>
+          <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200">
+            <div class="font-bold text-emerald-900 flex items-center gap-2 mb-1">
+              <i data-lucide="database" class="w-4 h-4 text-emerald-600"></i>
+              2. Live Database & Realtime
+            </div>
+            <p class="text-xs text-emerald-800 leading-relaxed">
+              <strong>Supabase (PostgreSQL)</strong> or <strong>Firebase Firestore</strong> with WebSocket Realtime listeners so Vendor Kitchen & Canteen TV Boards update in &lt;200ms.
+            </p>
+          </div>
+          <div class="p-4 rounded-2xl bg-blue-50 border border-blue-200">
+            <div class="font-bold text-blue-900 flex items-center gap-2 mb-1">
+              <i data-lucide="bell-ring" class="w-4 h-4 text-blue-600"></i>
+              3. SMS & Push Gateway
+            </div>
+            <p class="text-xs text-blue-800 leading-relaxed">
+              Database trigger invokes an Edge Function calling <strong>Semaphore SMS API (PH)</strong> or <strong>Firebase Cloud Messaging</strong> when status flips to <code>READY_FOR_PICKUP</code>.
+            </p>
+          </div>
+        </div>
+
+        <!-- SQL Schema Block -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="font-bold text-slate-800 flex items-center gap-2">
+              <i data-lucide="code-2" class="w-4 h-4 text-slate-600"></i>
+              PostgreSQL Relational Schema (Cash Basis + Campus Load)
+            </h3>
+            <span class="text-xs font-mono bg-slate-100 px-2.5 py-1 rounded-lg text-slate-600">schema.sql</span>
+          </div>
+          <pre class="bg-slate-950 text-slate-200 p-4 rounded-2xl overflow-x-auto text-xs font-mono leading-relaxed"><code>-- 1. USERS (Students, Stall Vendors, Cashier Admins)
+CREATE TABLE users (
+  user_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  student_number VARCHAR(20) UNIQUE,
+  full_name VARCHAR(100) NOT NULL,
+  mobile_number VARCHAR(20) NOT NULL, -- For SMS Pickup Alerts
+  role VARCHAR(20) CHECK (role IN ('STUDENT', 'VENDOR', 'ADMIN')) DEFAULT 'STUDENT',
+  campus_load_balance NUMERIC(10, 2) DEFAULT 0.00,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 2. FOOD STALLS
+CREATE TABLE stalls (
+  stall_id SERIAL PRIMARY KEY,
+  name VARCHAR(80) NOT NULL,
+  category VARCHAR(50) NOT NULL,
+  avg_prep_mins INT DEFAULT 8,
+  is_open BOOLEAN DEFAULT TRUE
+);
+
+-- 3. MENU ITEMS
+CREATE TABLE menu_items (
+  item_id SERIAL PRIMARY KEY,
+  stall_id INT REFERENCES stalls(stall_id) ON DELETE CASCADE,
+  name VARCHAR(100) NOT NULL,
+  description TEXT,
+  price NUMERIC(10, 2) NOT NULL,
+  prep_mins INT DEFAULT 5,
+  stock_qty INT DEFAULT 50,
+  is_available BOOLEAN DEFAULT TRUE
+);
+
+-- 4. ORDERS (Supports CASH_ON_PICKUP & CAMPUS_LOAD)
+CREATE TABLE orders (
+  order_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  queue_number VARCHAR(12) NOT NULL, -- e.g., 'A-104'
+  student_id UUID REFERENCES users(user_id),
+  stall_id INT REFERENCES stalls(stall_id),
+  total_amount NUMERIC(10, 2) NOT NULL,
+  payment_method VARCHAR(20) CHECK (payment_method IN ('CASH_ON_PICKUP', 'CAMPUS_LOAD')),
+  payment_status VARCHAR(20) CHECK (payment_status IN ('UNPAID_CASH_DUE', 'PAID')) DEFAULT 'UNPAID_CASH_DUE',
+  order_status VARCHAR(25) CHECK (order_status IN ('PENDING', 'PREPARING', 'READY_FOR_PICKUP', 'COMPLETED', 'CANCELLED')) DEFAULT 'PENDING',
+  pickup_note VARCHAR(120),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  ready_at TIMESTAMPTZ
+);
+
+-- 5. ORDER ITEMS
+CREATE TABLE order_items (
+  order_item_id SERIAL PRIMARY KEY,
+  order_id UUID REFERENCES orders(order_id) ON DELETE CASCADE,
+  item_id INT REFERENCES menu_items(item_id),
+  quantity INT NOT NULL CHECK (quantity > 0),
+  unit_price NUMERIC(10, 2) NOT NULL,
+  customizations TEXT
+);
+
+-- 6. CASH & LOAD TRANSACTIONS LEDGER (Audit Trail)
+CREATE TABLE transactions (
+  tx_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id UUID REFERENCES orders(order_id),
+  user_id UUID REFERENCES users(user_id),
+  tx_type VARCHAR(25) CHECK (tx_type IN ('CASH_COLLECTION', 'LOAD_DEBIT', 'LOAD_TOPUP')),
+  amount NUMERIC(10, 2) NOT NULL,
+  verified_by_vendor_id UUID REFERENCES users(user_id),
+  recorded_at TIMESTAMPTZ DEFAULT NOW()
+);</code></pre>
+        </div>
+
+        <!-- Cash Basis Workflow Explanation -->
+        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+          <h4 class="font-bold text-slate-900 mb-1.5">How Cash-on-Pickup Fraud Prevention Works in Production:</h4>
+          <ul class="list-disc list-inside text-xs text-slate-600 space-y-1">
+            <li><strong>Queue Token + QR Verification:</strong> When a student selects <em>Cash on Pickup</em>, the order enters the kitchen queue immediately with <code>payment_status = 'UNPAID_CASH_DUE'</code>.</li>
+            <li><strong>At the Pickup Window:</strong> The vendor sees a bold red/amber badge (<code>COLLECT CASH: ₱85.00</code>). Clicking <em>"Collect Cash & Complete"</em> simultaneously logs a <code>CASH_COLLECTION</code> row in <code>transactions</code> and marks the order <code>PAID</code> + <code>COMPLETED</code>.</li>
+            <li><strong>No-Show Protection:</strong> Students have a 10-minute grace window after <code>READY_FOR_PICKUP</code> SMS alert; repeated uncollected cash orders temporarily restrict Cash-on-Pickup privileges.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. INITIAL MOCK RELATIONAL DATABASE STATE (In-Memory Reactive Store)
+    // =========================================================================
+    const INITIAL_DB = {
+      currentUser: {
+        user_id: 'STU-2026-0842',
+        student_number: '2026-0842',
+        full_name: 'Rafael Mendoza',
+        course: 'BS Computer Science - 3A',
+        mobile_number: '+63 917 555 0194',
+        campus_load_balance: 350.00
+      },
+      stalls: [
+        {
+          stall_id: 1,
+          name: 'Ate Nena’s Silog & Rice Bowls',
+          category: 'Silog & Rice Meals',
+          badge: 'Best Seller',
+          rating: 4.9,
+          avg_prep_mins: 7,
+          accent: 'amber',
+          emoji: '🍳'
+        },
+        {
+          stall_id: 2,
+          name: 'Tokyo Express Noodle & Ramen',
+          category: 'Noodle & Ramen Bar',
+          badge: 'Fast Prep',
+          rating: 4.8,
+          avg_prep_mins: 6,
+          accent: 'rose',
+          emoji: '🍜'
+        },
+        {
+          stall_id: 3,
+          name: 'Kanto Crunch Snacks & Coolers',
+          category: 'Snacks & Drinks',
+          badge: 'Grab & Go',
+          rating: 4.7,
+          avg_prep_mins: 4,
+          accent: 'emerald',
+          emoji: '🧋'
+        },
+        {
+          stall_id: 4,
+          name: 'Bean & Crumb Campus Café',
+          category: 'Pastries & Coffee',
+          badge: 'Study Fuel',
+          rating: 4.9,
+          avg_prep_mins: 5,
+          accent: 'orange',
+          emoji: '🥐'
+        }
+      ],
+      menu_items: [
+        // Stall 1: Silog & Rice Meals
+        { item_id: 101, stall_id: 1, name: 'Classic Tapsilog Bowl', description: 'Marinated beef tapa, garlic fried rice, sunny-side up egg & spiced vinegar.', price: 85.00, prep_mins: 7, stock: 18, emoji: '🥩', options: ['Sunny-side Egg', 'Scrambled Egg', 'Extra Garlic Rice (+₱15)'] },
+        { item_id: 102, stall_id: 1, name: 'Crispy Pork Sisig Rice', description: 'Sizzling chopped pork sisig with calamansi, chili, and steamed jasmine rice.', price: 90.00, prep_mins: 8, stock: 12, emoji: '🥘', options: ['Mild Spicy', 'Extra Spicy', 'With Egg (+₱12)'] },
+        { item_id: 103, stall_id: 1, name: 'Chicken Pastil Combo', description: 'Shredded savory chicken adobo flakes over steamed rice wrapped in banana leaf.', price: 65.00, prep_mins: 5, stock: 24, emoji: '🍗', options: ['Regular', 'Spicy Palapa', 'Double Chicken (+₱20)'] },
+        { item_id: 104, stall_id: 1, name: 'Longsilog Student Saver', description: 'Sweet Pampanga longganisa, garlic rice, egg, and atsara.', price: 75.00, prep_mins: 6, stock: 0, emoji: '🌭', options: ['Sunny-side Egg', 'Well-done Egg'] },
+
+        // Stall 2: Noodle & Ramen Bar
+        { item_id: 201, stall_id: 2, name: 'Tonkotsu Chashu Ramen', description: 'Rich 12-hour pork broth, tender chashu slice, nori, corn, and ajitsuke egg.', price: 115.00, prep_mins: 7, stock: 14, emoji: '🍜', options: ['Original Broth', 'Spicy Miso Broth', 'Extra Noodles (+₱20)'] },
+        { item_id: 202, stall_id: 2, name: 'Beef Teriyaki Yakisoba', description: 'Stir-fried Japanese wheat noodles with glazed beef strips and crisp veggies.', price: 85.00, prep_mins: 6, stock: 15, emoji: '🍝', options: ['With Mayo Drizzle', 'No Mayo', 'Extra Sesame'] },
+        { item_id: 203, stall_id: 2, name: 'Pan-Fried Pork Gyoza (5 pcs)', description: 'Crispy-bottom Japanese dumplings with soy-vinegar dipping sauce.', price: 65.00, prep_mins: 5, stock: 20, emoji: '🥟', options: ['Regular Dip', 'Chili Oil Dip'] },
+
+        // Stall 3: Snacks & Drinks
+        { item_id: 301, stall_id: 3, name: 'Cheesy Chicken Karaage Poppers', description: 'Bite-sized crispy Japanese fried chicken drizzled with melted cheddar sauce.', price: 70.00, prep_mins: 5, stock: 22, emoji: '🍟', options: ['Cheese Sauce', 'BBQ Glaze', 'Sour Cream'] },
+        { item_id: 302, stall_id: 3, name: 'Brown Sugar Boba Milk Tea (16oz)', description: 'Fresh milk, caramelized muscovado syrup, and chewy tapioca pearls.', price: 65.00, prep_mins: 3, stock: 30, emoji: '🧋', options: ['50% Sugar', '100% Sugar', 'Less Ice'] },
+        { item_id: 303, stall_id: 3, name: 'Fresh Calamansi Honey Cooler', description: 'Refreshing freshly squeezed Philippine calamansi sweetened with wild honey.', price: 45.00, prep_mins: 2, stock: 25, emoji: '🍋', options: ['Regular Ice', 'Less Ice'] },
+
+        // Stall 4: Pastries & Coffee
+        { item_id: 401, stall_id: 4, name: 'Iced Spanish Latte (16oz)', description: 'Double-shot Benguet espresso blended with chilled milk and condensed milk.', price: 75.00, prep_mins: 4, stock: 28, emoji: ' iced-coffee', options: ['Regular Sweet', 'Less Sweet', 'Oat Milk (+₱20)'] },
+        { item_id: 402, stall_id: 4, name: 'Ham & Cheese Brioche Toast', description: 'Warm buttered brioche sandwich with smoked ham and melted mozzarella.', price: 65.00, prep_mins: 5, stock: 16, emoji: '🥪', options: ['Toasted Crisp', 'Soft Warm'] },
+        { item_id: 403, stall_id: 4, name: 'Chocolate Chunk Croissant', description: 'Flaky French-style butter pastry baked fresh every morning.', price: 55.00, prep_mins: 2, stock: 10, emoji: '🥐', options: ['Warmed Up', 'Room Temp'] }
+      ],
+      orders: [
+        {
+          order_id: 'ORD-901',
+          queue_number: 'A-101',
+          student_name: 'Camille Santos',
+          student_number: '2025-1104',
+          mobile_number: '+63 918 234 8812',
+          stall_id: 1,
+          items: [
+            { item_id: 101, name: 'Classic Tapsilog Bowl', qty: 1, price: 85.00, option: 'Sunny-side Egg' }
+          ],
+          total_amount: 85.00,
+          payment_method: 'CASH_ON_PICKUP',
+          payment_status: 'UNPAID_CASH_DUE',
+          order_status: 'READY_FOR_PICKUP',
+          created_at: Date.now() - 1000 * 60 * 9,
+          note: 'Extra spiced vinegar please'
+        },
+        {
+          order_id: 'ORD-902',
+          queue_number: 'B-204',
+          student_name: 'Marco Villanueva',
+          student_number: '2026-0419',
+          mobile_number: '+63 927 891 3301',
+          stall_id: 2,
+          items: [
+            { item_id: 201, name: 'Tonkotsu Chashu Ramen', qty: 1, price: 115.00, option: 'Spicy Miso Broth' },
+            { item_id: 203, name: 'Pan-Fried Pork Gyoza (5 pcs)', qty: 1, price: 65.00, option: 'Chili Oil Dip' }
+          ],
+          total_amount: 180.00,
+          payment_method: 'CAMPUS_LOAD',
+          payment_status: 'PAID',
+          order_status: 'PREPARING',
+          created_at: Date.now() - 1000 * 60 * 4,
+          note: ''
+        },
+        {
+          order_id: 'ORD-903',
+          queue_number: 'A-102',
+          student_name: 'Bea Alonzo-Reyes',
+          student_number: '2024-0991',
+          mobile_number: '+63 915 702 1190',
+          stall_id: 1,
+          items: [
+            { item_id: 103, name: 'Chicken Pastil Combo', qty: 2, price: 65.00, option: 'Spicy Palapa' }
+          ],
+          total_amount: 130.00,
+          payment_method: 'CASH_ON_PICKUP',
+          payment_status: 'UNPAID_CASH_DUE',
+          order_status: 'PENDING',
+          created_at: Date.now() - 1000 * 60 * 1,
+          note: 'Will pay exact ₱130 bill'
+        }
+      ],
+      transactions: [
+        { tx_id: 'TX-7701', order_id: 'ORD-902', type: 'LOAD_DEBIT', amount: 180.00, timestamp: Date.now() - 1000 * 60 * 4 }
+      ],
+      nextQueueNum: 103
+    };
+
+    // Deep clone helper for clean state & reset
+    let db = JSON.parse(JSON.stringify(INITIAL_DB));
+
+    // UI Application State
+    let uiState = {
+      activeRole: 'student', // 'student' | 'merchant' | 'board' | 'split'
+      studentSubTab: 'menu', // 'menu' | 'cart' | 'orders'
+      selectedCategory: 'All',
+      searchQuery: '',
+      cart: [],
+      selectedPaymentMethod: 'CASH_ON_PICKUP', // 'CASH_ON_PICKUP' | 'CAMPUS_LOAD'
+      orderNote: '',
+      merchantStallFilter: 'ALL',
+      merchantStatusFilter: 'ACTIVE' // 'ACTIVE' | 'COMPLETED'
+    };
+
+    // =========================================================================
+    // 2. SOUND EFFECT & SIMULATED SMS / PUSH NOTIFICATION ENGINE
+    // =========================================================================
+    function playNotificationChime() {
+      try {
+        if (typeof Tone !== 'undefined') {
+          const synth = new Tone.PolySynth(Tone.Synth).toDestination();
+          synth.volume.value = -10;
+          const now = Tone.now();
+          synth.triggerAttackRelease('C5', '16n', now);
+          synth.triggerAttackRelease('E5', '16n', now + 0.1);
+          synth.triggerAttackRelease('G5', '8n', now + 0.2);
+        }
+      } catch (e) {
+        // Ignore audio context autoplay restrictions if user hasn't interacted yet
+      }
+    }
+
+    function triggerSmsNotification({ title, message, queueNumber, paymentBadge, type = 'ready' }) {
+      playNotificationChime();
+      const container = document.getElementById('sms-banner-container');
+      const toast = document.createElement('div');
+      const isReady = type === 'ready';
+      toast.className = `sms-toast pointer-events-auto rounded-2xl p-3.5 shadow-2xl border backdrop-blur-md flex items-start gap-3 ${
+        isReady
+          ? 'bg-slate-900/95 text-white border-emerald-500/60'
+          : 'bg-slate-900/95 text-white border-amber-500/60'
+      }`;
+
+      toast.innerHTML = `
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+          isReady ? 'bg-emerald-500 text-slate-950' : 'bg-amber-500 text-slate-950'
+        }">
+          <i data-lucide="${isReady ? 'bell-ring' : 'message-square'}" class="w-5 h-5"></i>
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10px] font-bold uppercase tracking-wider ${
+              isReady ? 'text-emerald-400' : 'text-amber-400'
+            }">SMS & PUSH ALERT • NOW</span>
+            <span class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-white/10">${queueNumber}</span>
+          </div>
+          <p class="font-bold text-sm mt-0.5 leading-snug">${title}</p>
+          <p class="text-xs text-slate-300 mt-0.5 leading-relaxed">${message}</p>
+          ${paymentBadge ? `<div class="mt-1.5 inline-block text-[11px] font-semibold px-2 py-0.5 rounded bg-white/10 text-amber-300">${paymentBadge}</div>` : ''}
+        </div>
+        <button onclick="this.parentElement.remove()" class="text-slate-400 hover:text-white p-1">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      `;
+
+      container.appendChild(toast);
+      lucide.createIcons();
+
+      setTimeout(() => {
+        if (toast && toast.parentElement) {
+          toast.style.opacity = '0';
+          toast.style.transform = 'translate(-50%, -20px)';
+          toast.style.transition = 'all 0.3s ease';
+          setTimeout(() => toast.remove(), 300);
+        }
+      }, 6500);
+    }
+
+    // =========================================================================
+    // 3. HELPER FORMATTING & DATABASE QUERIES
+    // =========================================================================
+    function formatPHP(amount) {
+      return '₱' + Number(amount).toFixed(2);
+    }
+
+    function getStallById(id) {
+      return db.stalls.find(s => s.stall_id === Number(id)) || { name: 'Unknown Stall', emoji: '🍽️', avg_prep_mins: 5 };
+    }
+
+    function timeAgo(timestamp) {
+      const diffMins = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
+      if (diffMins === 0) return 'Just now';
+      if (diffMins === 1) return '1 min ago';
+      return `${diffMins} mins ago`;
+    }
+
+    function getCartCount() {
+      return uiState.cart.reduce((sum, item) => sum + item.qty, 0);
+    }
+
+    function getCartTotal() {
+      return uiState.cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+    }
+
+    function getActiveOrdersCount() {
+      return db.orders.filter(o => ['PENDING', 'PREPARING', 'READY_FOR_PICKUP'].includes(o.order_status)).length;
+    }
+
+    // =========================================================================
+    // 4. ROLE SWITCHING & NAVIGATION
+    // =========================================================================
+    function switchRole(role) {
+      uiState.activeRole = role;
+      document.querySelectorAll('.role-tab').forEach(btn => {
+        btn.classList.remove('bg-amber-500', 'text-slate-950', 'shadow');
+        btn.classList.add('text-slate-300', 'hover:text-white');
+      });
+      const activeBtn = document.getElementById(`tab-${role}`);
+      if (activeBtn) {
+        activeBtn.classList.remove('text-slate-300', 'hover:text-white');
+        activeBtn.classList.add('bg-amber-500', 'text-slate-950', 'shadow');
+      }
+      renderApp();
+    }
+
+    function setStudentSubTab(subTab) {
+      uiState.studentSubTab = subTab;
+      renderApp();
+    }
+
+    function resetDemoDatabase() {
+      db = JSON.parse(JSON.stringify(INITIAL_DB));
+      uiState.cart = [];
+      uiState.selectedPaymentMethod = 'CASH_ON_PICKUP';
+      uiState.orderNote = '';
+      triggerSmsNotification({
+        title: 'Demo Database Restored',
+        message: 'Sample orders, stock levels, and ₱350.00 student load balance have been reset.',
+        queueNumber: 'DB-RESET',
+        type: 'info'
+      });
+      renderApp();
+    }
+
+    // =========================================================================
+    // 5. CART & ORDERING ACTIONS (STUDENT PORTAL)
+    // =========================================================================
+    function openCustomizeModal(itemId) {
+      const item = db.menu_items.find(m => m.item_id === itemId);
+      if (!item || item.stock <= 0) return;
+      const stall = getStallById(item.stall_id);
+
+      const modal = document.getElementById('customize-modal');
+      const content = document.getElementById('customize-modal-content');
+
+      content.innerHTML = `
+        <div class="p-5 sm:p-6">
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-14 h-14 rounded-2xl bg-amber-100 flex items-center justify-center text-3xl">
+                ${item.emoji === ' iced-coffee' ? '🧋' : item.emoji}
+              </div>
+              <div>
+                <span class="text-[11px] font-bold uppercase tracking-wider text-amber-700">${stall.name}</span>
+                <h3 class="font-extrabold text-lg text-slate-900">${item.name}</h3>
+                <p class="text-sm font-bold text-emerald-700">${formatPHP(item.price)} • ~${item.prep_mins} mins prep</p>
+              </div>
+            </div>
+            <button onclick="closeCustomizeModal()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+
+          <p class="text-xs text-slate-600 mt-3 leading-relaxed">${item.description}</p>
+
+          <div class="mt-4">
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">Preparation / Add-On Preference</label>
+            <div class="space-y-2">
+              ${item.options.map((opt, idx) => `
+                <label class="flex items-center justify-between p-3 rounded-xl border border-slate-200 hover:border-amber-400 cursor-pointer has-[:checked]:bg-amber-50 has-[:checked]:border-amber-500">
+                  <div class="flex items-center gap-2.5">
+                    <input type="radio" name="item-option" value="${opt}" ${idx === 0 ? 'checked' : ''} class="w-4 h-4 text-amber-600 focus:ring-amber-500" />
+                    <span class="text-sm font-medium text-slate-800">${opt}</span>
+                  </div>
+                </label>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="mt-5 flex items-center justify-between gap-3">
+            <div class="flex items-center bg-slate-100 rounded-xl p-1 border border-slate-200">
+              <button type="button" onclick="adjustModalQty(-1)" class="w-9 h-9 rounded-lg bg-white shadow-sm font-bold text-slate-700 hover:bg-slate-50">-</button>
+              <span id="modal-qty" class="w-10 text-center font-bold text-sm">1</span>
+              <button type="button" onclick="adjustModalQty(1, ${item.stock})" class="w-9 h-9 rounded-lg bg-white shadow-sm font-bold text-slate-700 hover:bg-slate-50">+</button>
+            </div>
+            <button onclick="confirmAddToCart(${item.item_id})" class="flex-1 py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-sm shadow-lg shadow-amber-500/25 flex items-center justify-center gap-2 transition">
+              <i data-lucide="shopping-bag" class="w-4 h-4"></i>
+              <span>Add to Pre-Order</span>
+            </button>
+          </div>
+        </div>
+      `;
+
+      modal.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeCustomizeModal() {
+      document.getElementById('customize-modal').classList.add('hidden');
+    }
+
+    function adjustModalQty(delta, maxStock = 20) {
+      const el = document.getElementById('modal-qty');
+      if (!el) return;
+      let val = parseInt(el.textContent, 10) + delta;
+      if (val < 1) val = 1;
+      if (val > maxStock) val = maxStock;
+      el.textContent = val;
+    }
+
+    function confirmAddToCart(itemId) {
+      const item = db.menu_items.find(m => m.item_id === itemId);
+      if (!item) return;
+      const qty = parseInt(document.getElementById('modal-qty').textContent, 10) || 1;
+      const selectedOptEl = document.querySelector('input[name="item-option"]:checked');
+      const option = selectedOptEl ? selectedOptEl.value : 'Standard';
+
+      // Check for extra price tag like (+₱15)
+      let extraPrice = 0;
+      const match = option.match(/\+₱(\d+)/);
+      if (match) extraPrice = parseFloat(match[1]);
+
+      const unitPrice = item.price + extraPrice;
+
+      // Enforce single-stall order per queue ticket for clear kitchen routing
+      if (uiState.cart.length > 0 && uiState.cart[0].stall_id !== item.stall_id) {
+        uiState.cart = []; // Replace cart with new stall's items cleanly
+      }
+
+      const existing = uiState.cart.find(c => c.item_id === itemId && c.option === option);
+      if (existing) {
+        existing.qty += qty;
+      } else {
+        uiState.cart.push({
+          item_id: item.item_id,
+          stall_id: item.stall_id,
+          name: item.name,
+          price: unitPrice,
+          qty: qty,
+          option: option
+        });
+      }
+
+      closeCustomizeModal();
+      renderApp();
+    }
+
+    function updateCartItemQty(index, delta) {
+      if (!uiState.cart[index]) return;
+      uiState.cart[index].qty += delta;
+      if (uiState.cart[index].qty <= 0) {
+        uiState.cart.splice(index, 1);
+      }
+      renderApp();
+    }
+
+    function topUpCampusLoad(amount) {
+      db.currentUser.campus_load_balance += amount;
+      db.transactions.unshift({
+        tx_id: 'TX-' + Math.floor(1000 + Math.random() * 9000),
+        order_id: 'TOPUP',
+        type: 'LOAD_TOPUP',
+        amount: amount,
+        timestamp: Date.now()
+      });
+      triggerSmsNotification({
+        title: `Campus Load Top-Up: +${formatPHP(amount)}`,
+        message: `New e-wallet balance is ${formatPHP(db.currentUser.campus_load_balance)}. Ready for instant checkout!`,
+        queueNumber: 'E-LOAD',
+        type: 'info'
+      });
+      renderApp();
+    }
+
+    function submitPreOrder() {
+      if (uiState.cart.length === 0) return;
+
+      const total = getCartTotal();
+      const method = uiState.selectedPaymentMethod;
+
+      // Validate Campus Load balance if selected
+      if (method === 'CAMPUS_LOAD' && db.currentUser.campus_load_balance < total) {
+        triggerSmsNotification({
+          title: 'Insufficient Campus Load',
+          message: `You need ${formatPHP(total)}, or switch to Cash-on-Pickup (Pay at Counter).`,
+          queueNumber: 'LOW-BAL',
+          type: 'info'
+        });
+        return;
+      }
+
+      const stallId = uiState.cart[0].stall_id;
+      const stallPrefix = ['A', 'B', 'C', 'D'][stallId - 1] || 'Q';
+      const queueNumber = `${stallPrefix}-${db.nextQueueNum++}`;
+      const orderId = 'ORD-' + Math.floor(100 + Math.random() * 900);
+
+      // Deduct stock in DB
+      uiState.cart.forEach(cartItem => {
+        const dbItem = db.menu_items.find(m => m.item_id === cartItem.item_id);
+        if (dbItem) {
+          dbItem.stock = Math.max(0, dbItem.stock - cartItem.qty);
+        }
+      });
+
+      // Handle Payment Basis
+      let paymentStatus = 'UNPAID_CASH_DUE';
+      if (method === 'CAMPUS_LOAD') {
+        db.currentUser.campus_load_balance -= total;
+        paymentStatus = 'PAID';
+        db.transactions.unshift({
+          tx_id: 'TX-' + Math.floor(1000 + Math.random() * 9000),
+          order_id: orderId,
+          type: 'LOAD_DEBIT',
+          amount: total,
+          timestamp: Date.now()
+        });
+      }
+
+      const newOrder = {
+        order_id: orderId,
+        queue_number: queueNumber,
+        student_name: db.currentUser.full_name,
+        student_number: db.currentUser.student_number,
+        mobile_number: db.currentUser.mobile_number,
+        stall_id: stallId,
+        items: JSON.parse(JSON.stringify(uiState.cart)),
+        total_amount: total,
+        payment_method: method,
+        payment_status: paymentStatus,
+        order_status: 'PENDING',
+        created_at: Date.now(),
+        note: uiState.orderNote.trim()
+      };
+
+      db.orders.unshift(newOrder);
+      uiState.cart = [];
+      uiState.orderNote = '';
+      uiState.studentSubTab = 'orders';
+
+      triggerSmsNotification({
+        title: `Pre-Order Sent to ${getStallById(stallId).name}`,
+        message: method === 'CASH_ON_PICKUP'
+          ? `Queue #${queueNumber} confirmed! Prepare ${formatPHP(total)} cash at the pickup counter.`
+          : `Queue #${queueNumber} paid via Campus Load (${formatPHP(total)}). Kitchen notified!`,
+        queueNumber: queueNumber,
+        paymentBadge: method === 'CASH_ON_PICKUP' ? `CASH DUE AT COUNTER: ${formatPHP(total)}` : 'PAID • CAMPUS LOAD',
+        type: 'info'
+      });
+
+      renderApp();
+      openOrderTicketModal(orderId);
+    }
+
+    function openOrderTicketModal(orderId) {
+      const order = db.orders.find(o => o.order_id === orderId);
+      if (!order) return;
+      const stall = getStallById(order.stall_id);
+      const isCashDue = order.payment_status === 'UNPAID_CASH_DUE';
+
+      const modal = document.getElementById('ticket-modal');
+      const content = document.getElementById('ticket-modal-content');
+
+      content.innerHTML = `
+        <div class="bg-slate-900 text-white p-5 text-center relative">
+          <button onclick="closeTicketModal()" class="absolute top-4 right-4 p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+          <span class="text-[11px] font-bold uppercase tracking-widest text-amber-400">Digital Queue Pass</span>
+          <div class="font-mono text-4xl font-extrabold tracking-tight mt-1 text-white">${order.queue_number}</div>
+          <p class="text-xs text-slate-300 mt-1">${stall.name}</p>
+        </div>
+
+        <div class="p-5 space-y-4">
+          <!-- Payment Status Banner -->
+          <div class="p-3 rounded-2xl border ${
+            isCashDue
+              ? 'bg-amber-50 border-amber-300 text-amber-950'
+              : 'bg-emerald-50 border-emerald-300 text-emerald-950'
+          } flex items-center justify-between">
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-wider opacity-75">Payment Basis</div>
+              <div class="font-extrabold text-sm">
+                ${isCashDue ? 'CASH ON PICKUP (UNPAID)' : 'PAID VIA CAMPUS LOAD'}
+              </div>
+            </div>
+            <div class="font-mono font-extrabold text-base">
+              ${formatPHP(order.total_amount)}
+            </div>
+          </div>
+
+          <!-- Simulated QR Code SVG for Counter Scan -->
+          <div class="flex flex-col items-center justify-center py-2">
+            <div class="p-3 bg-white border-2 border-dashed border-slate-300 rounded-2xl">
+              <svg class="w-28 h-28 text-slate-900" viewBox="0 0 100 100" fill="currentColor">
+                <rect x="10" y="10" width="25" height="25" rx="3" fill="none" stroke="currentColor" stroke-width="6"/>
+                <rect x="17" y="17" width="11" height="11"/>
+                <rect x="65" y="10" width="25" height="25" rx="3" fill="none" stroke="currentColor" stroke-width="6"/>
+                <rect x="72" y="17" width="11" height="11"/>
+                <rect x="10" y="65" width="25" height="25" rx="3" fill="none" stroke="currentColor" stroke-width="6"/>
+                <rect x="17" y="72" width="11" height="11"/>
+                <rect x="44" y="12" width="12" height="12"/>
+                <rect x="44" y="32" width="12" height="20"/>
+                <rect x="12" y="44" width="22" height="12"/>
+                <rect x="65" y="44" width="25" height="12"/>
+                <rect x="44" y="65" width="14" height="25"/>
+                <rect x="68" y="68" width="22" height="22"/>
+              </svg>
+            </div>
+            <span class="text-[11px] font-mono text-slate-500 mt-2">TOKEN: ${order.order_id} • ${order.student_number}</span>
+          </div>
+
+          <!-- Items Summary -->
+          <div class="border-t border-slate-100 pt-3 space-y-1.5 text-xs">
+            ${order.items.map(i => `
+              <div class="flex justify-between text-slate-700">
+                <span><strong>${i.qty}x</strong> ${i.name} <span class="text-slate-400">(${i.option})</span></span>
+                <span class="font-mono font-semibold">${formatPHP(i.price * i.qty)}</span>
+              </div>
+            `).join('')}
+          </div>
+
+          <button onclick="closeTicketModal()" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition">
+            Done
+          </button>
+        </div>
+      `;
+
+      modal.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeTicketModal() {
+      document.getElementById('ticket-modal').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 6. MERCHANT / VENDOR KITCHEN ACTIONS
+    // =========================================================================
+    function updateOrderStatus(orderId, nextStatus) {
+      const order = db.orders.find(o => o.order_id === orderId);
+      if (!order) return;
+
+      order.order_status = nextStatus;
+
+      // If Vendor completes a Cash-on-Pickup order, record Cash Collection in DB
+      if (nextStatus === 'COMPLETED' && order.payment_status === 'UNPAID_CASH_DUE') {
+        order.payment_status = 'PAID';
+        db.transactions.unshift({
+          tx_id: 'TX-' + Math.floor(1000 + Math.random() * 9000),
+          order_id: order.order_id,
+          type: 'CASH_COLLECTION',
+          amount: order.total_amount,
+          timestamp: Date.now()
+        });
+      }
+
+      // Trigger Simulated SMS / Push Notification when READY_FOR_PICKUP
+      if (nextStatus === 'READY_FOR_PICKUP') {
+        const stall = getStallById(order.stall_id);
+        const isCash = order.payment_status === 'UNPAID_CASH_DUE';
+        triggerSmsNotification({
+          title: `Order #${order.queue_number} is READY FOR PICKUP!`,
+          message: `Hi ${order.student_name.split(' ')[0]}, your meal at ${stall.name} is hot and ready at the Express Window.`,
+          queueNumber: order.queue_number,
+          paymentBadge: isCash
+            ? `PLEASE PAY CASH AT COUNTER: ${formatPHP(order.total_amount)}`
+            : 'ALREADY PAID • SHOW QR PASS',
+          type: 'ready'
+        });
+      }
+
+      renderApp();
+    }
+
+    // =========================================================================
+    // 7. VIEW RENDERERS (STUDENT APP, VENDOR DASHBOARD, PICKUP BOARD, SPLIT)
+    // =========================================================================
+    function renderStudentView() {
+      const categories = ['All', ...db.stalls.map(s => s.category)];
+      const filteredItems = db.menu_items.filter(item => {
+        const stall = getStallById(item.stall_id);
+        const matchesCat = uiState.selectedCategory === 'All' || stall.category === uiState.selectedCategory;
+        const matchesQuery = item.name.toLowerCase().includes(uiState.searchQuery.toLowerCase()) ||
+                             stall.name.toLowerCase().includes(uiState.searchQuery.toLowerCase());
+        return matchesCat && matchesQuery;
+      });
+
+      const myOrders = db.orders.filter(o => o.student_number === db.currentUser.student_number);
+      const activeMyOrders = myOrders.filter(o => o.order_status !== 'COMPLETED');
+      const cartCount = getCartCount();
+      const cartTotal = getCartTotal();
+
+      return `
+        <div class="max-w-md mx-auto bg-white rounded-[2rem] shadow-xl border border-slate-200/90 overflow-hidden flex flex-col min-h-[760px]">
+          <!-- Mobile App Top Status & Student Wallet Header -->
+          <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white p-5 pb-6">
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-[11px] font-medium text-slate-400">Good Lunch Break,</p>
+                <h1 class="text-lg font-extrabold tracking-tight">${db.currentUser.full_name}</h1>
+                <p class="text-[11px] text-amber-400 font-mono">ID: ${db.currentUser.student_number}</p>
+              </div>
+              <!-- Campus Load Balance Pill -->
+              <div class="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl px-3.5 py-2 text-right">
+                <div class="text-[10px] uppercase tracking-wider text-slate-300 font-semibold">Campus Load</div>
+                <div class="font-mono font-extrabold text-base text-emerald-400">${formatPHP(db.currentUser.campus_load_balance)}</div>
+                <button onclick="topUpCampusLoad(100)" class="mt-0.5 text-[10px] font-bold text-amber-300 hover:text-amber-200 underline">
+                  + Quick Load ₱100
+                </button>
+              </div>
+            </div>
+
+            <!-- Live Active Order Banner inside Student App -->
+            ${activeMyOrders.length > 0 ? `
+              <div onclick="setStudentSubTab('orders')" class="mt-4 p-3 rounded-2xl cursor-pointer transition ${
+                activeMyOrders[0].order_status === 'READY_FOR_PICKUP'
+                  ? 'bg-emerald-500 text-slate-950 ready-glow'
+                  : 'bg-amber-500/20 border border-amber-400/40 text-white'
+              }">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2.5">
+                    <span class="font-mono font-extrabold text-sm px-2.5 py-1 rounded-xl ${
+                      activeMyOrders[0].order_status === 'READY_FOR_PICKUP'
+                        ? 'bg-slate-950 text-emerald-400'
+                        : 'bg-amber-500 text-slate-950'
+                    }">${activeMyOrders[0].queue_number}</span>
+                    <div>
+                      <div class="text-xs font-extrabold uppercase">
+                        ${activeMyOrders[0].order_status === 'READY_FOR_PICKUP' ? '🎉 Ready for Pickup!' : `Status: ${activeMyOrders[0].order_status}`}
+                      </div>
+                      <div class="text-[11px] opacity-90">${getStallById(activeMyOrders[0].stall_id).name}</div>
+                    </div>
+                  </div>
+                  <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- Mobile App Body Content -->
+          <div class="flex-1 p-4 overflow-y-auto space-y-4 bg-slate-50/70">
+            ${uiState.studentSubTab === 'menu' ? `
+              <!-- Search Bar -->
+              <div class="relative">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                <input
+                  type="text"
+                  value="${uiState.searchQuery}"
+                  oninput="uiState.searchQuery = this.value; renderApp();"
+                  placeholder="Search tapsilog, ramen, iced coffee..."
+                  class="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-white border border-slate-200 text-sm focus:outline-none focus:border-amber-500 shadow-sm"
+                />
+              </div>
+
+              <!-- Horizontal Food Stall Category Filter -->
+              <div class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                ${categories.map(cat => `
+                  <button
+                    onclick="uiState.selectedCategory = '${cat}'; renderApp();"
+                    class="px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${
+                      uiState.selectedCategory === cat
+                        ? 'bg-slate-900 text-white shadow'
+                        : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                    }"
+                  >${cat}</button>
+                `).join('')}
+              </div>
+
+              <!-- Featured Stalls Strip -->
+              <div class="grid grid-cols-2 gap-2.5">
+                ${db.stalls.map(stall => `
+                  <div onclick="uiState.selectedCategory = '${stall.category}'; renderApp();" class="p-3 rounded-2xl bg-white border border-slate-200/80 hover:border-amber-400 cursor-pointer transition shadow-sm">
+                    <div class="flex items-center justify-between">
+                      <span class="text-xl">${stall.emoji}</span>
+                      <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">~${stall.avg_prep_mins}m</span>
+                    </div>
+                    <h3 class="font-bold text-xs text-slate-900 mt-1.5 line-clamp-1">${stall.name}</h3>
+                    <p class="text-[10px] text-slate-500">${stall.category}</p>
+                  </div>
+                `).join('')}
+              </div>
+
+              <!-- Live Menu Items List -->
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Live Canteen Menu (${filteredItems.length})</h2>
+                  <span class="text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span> Cash & Load Accepted
+                  </span>
+                </div>
+
+                ${filteredItems.map(item => {
+                  const stall = getStallById(item.stall_id);
+                  const soldOut = item.stock <= 0;
+                  return `
+                    <div class="p-3.5 rounded-2xl bg-white border border-slate-200/90 shadow-sm flex items-center justify-between gap-3 ${soldOut ? 'opacity-60' : ''}">
+                      <div class="flex items-start gap-3 min-w-0">
+                        <div class="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-100 flex items-center justify-center text-2xl shrink-0">
+                          ${item.emoji === ' iced-coffee' ? '🧋' : item.emoji}
+                        </div>
+                        <div class="min-w-0">
+                          <span class="text-[10px] font-bold text-amber-700 block truncate">${stall.name}</span>
+                          <h3 class="font-bold text-sm text-slate-900 truncate">${item.name}</h3>
+                          <p class="text-[11px] text-slate-500 line-clamp-1">${item.description}</p>
+                          <div class="flex items-center gap-2 mt-1.5">
+                            <span class="font-mono font-extrabold text-sm text-slate-900">${formatPHP(item.price)}</span>
+                            <span class="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-medium">⏱ ${item.prep_mins}m</span>
+                            <span class="text-[10px] px-2 py-0.5 rounded-md font-semibold ${
+                              soldOut ? 'bg-rose-100 text-rose-700' : 'bg-emerald-50 text-emerald-700'
+                            }">${soldOut ? 'Sold Out' : `${item.stock} left`}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        onclick="openCustomizeModal(${item.item_id})"
+                        ${soldOut ? 'disabled' : ''}
+                        class="px-3 py-2 rounded-xl font-bold text-xs shrink-0 transition ${
+                          soldOut
+                            ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                            : 'bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-sm'
+                        }"
+                      >
+                        ${soldOut ? 'Out' : '+ Add'}
+                      </button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : ''}
+
+            ${uiState.studentSubTab === 'cart' ? `
+              <!-- CART & CASH / LOAD CHECKOUT -->
+              <div class="space-y-4">
+                <div class="flex items-center justify-between">
+                  <h2 class="font-extrabold text-base text-slate-900">Your Pre-Order Tray</h2>
+                  ${uiState.cart.length > 0 ? `<span class="text-xs font-semibold text-amber-700 bg-amber-100 px-2.5 py-0.5 rounded-full">${getStallById(uiState.cart[0].stall_id).name}</span>` : ''}
+                </div>
+
+                ${uiState.cart.length === 0 ? `
+                  <div class="text-center py-12 bg-white rounded-3xl border border-dashed border-slate-300 p-6">
+                    <div class="text-4xl mb-2">🍽️</div>
+                    <h3 class="font-bold text-slate-800">Your tray is empty</h3>
+                    <p class="text-xs text-slate-500 mt-1">Browse food stalls and pre-order your lunch to skip the line.</p>
+                    <button onclick="setStudentSubTab('menu')" class="mt-4 px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs">
+                      Browse Live Menu
+                    </button>
+                  </div>
+                ` : `
+                  <!-- Cart Items -->
+                  <div class="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+                    ${uiState.cart.map((item, idx) => `
+                      <div class="p-3.5 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                          <h4 class="font-bold text-sm text-slate-900 truncate">${item.name}</h4>
+                          <p class="text-[11px] text-slate-500">${item.option} • ${formatPHP(item.price)} each</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                          <button onclick="updateCartItemQty(${idx}, -1)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-xs">-</button>
+                          <span class="font-mono font-bold text-xs w-4 text-center">${item.qty}</span>
+                          <button onclick="updateCartItemQty(${idx}, 1)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-xs">+</button>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+
+                  <!-- Optional Kitchen Note -->
+                  <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Pickup / Preparation Note (Optional)</label>
+                    <input
+                      type="text"
+                      value="${uiState.orderNote}"
+                      oninput="uiState.orderNote = this.value"
+                      placeholder="e.g., Will pay exact ₱100 bill, extra calamansi..."
+                      class="w-full px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  <!-- PAYMENT BASIS SELECTOR (CASH vs CAMPUS LOAD) -->
+                  <div class="space-y-2">
+                    <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-700">Select Payment Basis</label>
+
+                    <!-- Option A: Cash Basis (Pay at Counter) -->
+                    <label onclick="uiState.selectedPaymentMethod = 'CASH_ON_PICKUP'; renderApp();" class="block p-3.5 rounded-2xl border-2 cursor-pointer transition ${
+                      uiState.selectedPaymentMethod === 'CASH_ON_PICKUP'
+                        ? 'border-amber-500 bg-amber-50/70'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                    }">
+                      <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                          <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-700 flex items-center justify-center">
+                            <i data-lucide="banknote" class="w-5 h-5"></i>
+                          </div>
+                          <div>
+                            <div class="font-extrabold text-sm text-slate-900">Cash on Pickup (Pay at Counter)</div>
+                            <div class="text-[11px] text-slate-600">Reserve queue slot now, pay cash when claiming meal</div>
+                          </div>
+                        </div>
+                        <input type="radio" name="pay-method" ${uiState.selectedPaymentMethod === 'CASH_ON_PICKUP' ? 'checked' : ''} class="w-4 h-4 text-amber-600" />
+                      </div>
+                    </label>
+
+                    <!-- Option B: Campus Load / Digital Wallet -->
+                    <label onclick="uiState.selectedPaymentMethod = 'CAMPUS_LOAD'; renderApp();" class="block p-3.5 rounded-2xl border-2 cursor-pointer transition ${
+                      uiState.selectedPaymentMethod === 'CAMPUS_LOAD'
+                        ? 'border-emerald-500 bg-emerald-50/70'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                    }">
+                      <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                          <div class="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-700 flex items-center justify-center">
+                            <i data-lucide="wallet" class="w-5 h-5"></i>
+                          </div>
+                          <div>
+                            <div class="font-extrabold text-sm text-slate-900">Campus Load E-Wallet</div>
+                            <div class="text-[11px] text-emerald-700 font-semibold">Available Balance: ${formatPHP(db.currentUser.campus_load_balance)}</div>
+                          </div>
+                        </div>
+                        <input type="radio" name="pay-method" ${uiState.selectedPaymentMethod === 'CAMPUS_LOAD' ? 'checked' : ''} class="w-4 h-4 text-emerald-600" />
+                      </div>
+                    </label>
+                  </div>
+
+                  <!-- Order Summary & Submit -->
+                  <div class="p-4 rounded-2xl bg-slate-900 text-white space-y-3">
+                    <div class="flex justify-between text-xs text-slate-400">
+                      <span>Estimated Prep Time</span>
+                      <span class="text-amber-400 font-bold">~${getStallById(uiState.cart[0].stall_id).avg_prep_mins} mins</span>
+                    </div>
+                    <div class="flex justify-between items-center border-t border-slate-800 pt-2">
+                      <span class="font-bold text-sm">Total Payable</span>
+                      <span class="font-mono font-extrabold text-xl text-amber-400">${formatPHP(cartTotal)}</span>
+                    </div>
+                    <button onclick="submitPreOrder()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm shadow-lg transition flex items-center justify-center gap-2">
+                      <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                      <span>${uiState.selectedPaymentMethod === 'CASH_ON_PICKUP' ? 'Confirm Cash Pre-Order' : 'Pay with Load & Queue'}</span>
+                    </button>
+                  </div>
+                `}
+              </div>
+            ` : ''}
+
+            ${uiState.studentSubTab === 'orders' ? `
+              <!-- STUDENT LIVE QUEUE & ORDER TICKETS -->
+              <div class="space-y-3">
+                <h2 class="font-extrabold text-base text-slate-900">My Live Queue & Receipts</h2>
+
+                ${myOrders.length === 0 ? `
+                  <div class="text-center py-10 bg-white rounded-3xl border border-dashed border-slate-300 p-5">
+                    <p class="text-xs text-slate-500">No active orders yet. Place a pre-order from the Menu tab!</p>
+                  </div>
+                ` : myOrders.map(order => {
+                  const stall = getStallById(order.stall_id);
+                  const isReady = order.order_status === 'READY_FOR_PICKUP';
+                  const isCashDue = order.payment_status === 'UNPAID_CASH_DUE';
+
+                  return `
+                    <div class="p-4 rounded-2xl bg-white border-2 ${isReady ? 'border-emerald-500 ready-glow' : 'border-slate-200'} shadow-sm space-y-3">
+                      <div class="flex items-start justify-between">
+                        <div>
+                          <span class="text-[10px] font-bold uppercase text-slate-400">${stall.name}</span>
+                          <div class="flex items-center gap-2 mt-0.5">
+                            <span class="font-mono font-extrabold text-xl text-slate-900">${order.queue_number}</span>
+                            <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                              isReady ? 'bg-emerald-100 text-emerald-800' :
+                              order.order_status === 'PREPARING' ? 'bg-amber-100 text-amber-800' :
+                              order.order_status === 'COMPLETED' ? 'bg-slate-100 text-slate-600' :
+                              'bg-blue-100 text-blue-800'
+                            }">${order.order_status.replaceAll('_', ' ')}</span>
+                          </div>
+                        </div>
+                        <button onclick="openOrderTicketModal('${order.order_id}')" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center gap-1">
+                          <i data-lucide="qr-code" class="w-3.5 h-3.5"></i>
+                          <span>QR Pass</span>
+                        </button>
+                      </div>
+
+                      <!-- Payment Status Pill -->
+                      <div class="flex items-center justify-between text-xs px-3 py-2 rounded-xl ${
+                        isCashDue ? 'bg-amber-50 text-amber-900 border border-amber-200' : 'bg-emerald-50 text-emerald-900 border border-emerald-200'
+                      }">
+                        <span class="font-bold">${isCashDue ? '💵 Cash Due at Counter:' : '✅ Paid via Campus Load:'}</span>
+                        <span class="font-mono font-extrabold">${formatPHP(order.total_amount)}</span>
+                      </div>
+
+                      <!-- Items -->
+                      <div class="text-xs text-slate-600 space-y-1">
+                        ${order.items.map(i => `<div>• ${i.qty}x <strong>${i.name}</strong> (${i.option})</div>`).join('')}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- Mobile Bottom Navigation Bar -->
+          <div class="bg-white border-t border-slate-200 px-4 py-2.5 grid grid-cols-3 gap-2">
+            <button onclick="setStudentSubTab('menu')" class="flex flex-col items-center justify-center py-1 rounded-xl ${
+              uiState.studentSubTab === 'menu' ? 'text-amber-600 bg-amber-50 font-bold' : 'text-slate-500 hover:text-slate-800'
+            }">
+              <i data-lucide="store" class="w-5 h-5"></i>
+              <span class="text-[11px] mt-0.5">Stalls & Menu</span>
+            </button>
+
+            <button onclick="setStudentSubTab('cart')" class="relative flex flex-col items-center justify-center py-1 rounded-xl ${
+              uiState.studentSubTab === 'cart' ? 'text-amber-600 bg-amber-50 font-bold' : 'text-slate-500 hover:text-slate-800'
+            }">
+              <i data-lucide="shopping-bag" class="w-5 h-5"></i>
+              <span class="text-[11px] mt-0.5">Tray (${cartCount})</span>
+              ${cartCount > 0 ? `<span class="absolute top-0.5 right-6 w-2.5 h-2.5 rounded-full bg-rose-500"></span>` : ''}
+            </button>
+
+            <button onclick="setStudentSubTab('orders')" class="relative flex flex-col items-center justify-center py-1 rounded-xl ${
+              uiState.studentSubTab === 'orders' ? 'text-amber-600 bg-amber-50 font-bold' : 'text-slate-500 hover:text-slate-800'
+            }">
+              <i data-lucide="ticket" class="w-5 h-5"></i>
+              <span class="text-[11px] mt-0.5">My Queue (${myOrders.length})</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMerchantView() {
+      const filteredOrders = db.orders.filter(order => {
+        const stallMatch = uiState.merchantStallFilter === 'ALL' || order.stall_id === Number(uiState.merchantStallFilter);
+        const statusMatch = uiState.merchantStatusFilter === 'ACTIVE'
+          ? order.order_status !== 'COMPLETED'
+          : order.order_status === 'COMPLETED';
+        return stallMatch && statusMatch;
+      });
+
+      // Compute Cash vs Digital Load Revenue Metrics
+      const totalCashPending = db.orders
+        .filter(o => o.payment_status === 'UNPAID_CASH_DUE' && o.order_status !== 'COMPLETED')
+        .reduce((sum, o) => sum + o.total_amount, 0);
+
+      const totalCashCollected = db.transactions
+        .filter(t => t.type === 'CASH_COLLECTION')
+        .reduce((sum, t) => sum + t.amount, 0);
+
+      const totalLoadCollected = db.transactions
+        .filter(t => t.type === 'LOAD_DEBIT')
+        .reduce((sum, t) => sum + t.amount, 0);
+
+      return `
+        <div class="space-y-5">
+          <!-- Merchant KPI Header -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+              <div>
+                <p class="text-xs font-semibold text-slate-500">Cash to Collect (Pending)</p>
+                <p class="font-mono font-extrabold text-xl text-amber-600 mt-0.5">${formatPHP(totalCashPending)}</p>
+              </div>
+              <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                <i data-lucide="banknote" class="w-5 h-5"></i>
+              </div>
+            </div>
+
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+              <div>
+                <p class="text-xs font-semibold text-slate-500">Cash Collected at Counter</p>
+                <p class="font-mono font-extrabold text-xl text-slate-900 mt-0.5">${formatPHP(totalCashCollected)}</p>
+              </div>
+              <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+                <i data-lucide="coins" class="w-5 h-5"></i>
+              </div>
+            </div>
+
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+              <div>
+                <p class="text-xs font-semibold text-slate-500">Pre-Paid via Campus Load</p>
+                <p class="font-mono font-extrabold text-xl text-emerald-600 mt-0.5">${formatPHP(totalLoadCollected)}</p>
+              </div>
+              <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                <i data-lucide="wallet" class="w-5 h-5"></i>
+              </div>
+            </div>
+          </div>
+
+          <!-- Filter Controls -->
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-bold text-slate-500 uppercase">Stall Filter:</span>
+              <select
+                onchange="uiState.merchantStallFilter = this.value; renderApp();"
+                class="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none"
+              >
+                <option value="ALL" ${uiState.merchantStallFilter === 'ALL' ? 'selected' : ''}>All Campus Stalls (${db.orders.length})</option>
+                ${db.stalls.map(s => `
+                  <option value="${s.stall_id}" ${String(uiState.merchantStallFilter) === String(s.stall_id) ? 'selected' : ''}>${s.emoji} ${s.name}</option>
+                `).join('')}
+              </select>
+            </div>
+
+            <div class="flex items-center bg-slate-100 p-1 rounded-xl">
+              <button
+                onclick="uiState.merchantStatusFilter = 'ACTIVE'; renderApp();"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  uiState.merchantStatusFilter === 'ACTIVE' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
+                }"
+              >Active Kitchen Queue</button>
+              <button
+                onclick="uiState.merchantStatusFilter = 'COMPLETED'; renderApp();"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  uiState.merchantStatusFilter === 'COMPLETED' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
+                }"
+              >Completed History</button>
+            </div>
+          </div>
+
+          <!-- Incoming Orders Grid -->
+          ${filteredOrders.length === 0 ? `
+            <div class="bg-white rounded-3xl border border-dashed border-slate-300 p-12 text-center">
+              <p class="font-bold text-slate-700">No orders in this view</p>
+              <p class="text-xs text-slate-500 mt-1">Switch to the Student App tab to place a new pre-order!</p>
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              ${filteredOrders.map(order => {
+                const stall = getStallById(order.stall_id);
+                const isCashDue = order.payment_status === 'UNPAID_CASH_DUE';
+
+                return `
+                  <div class="bg-white rounded-2xl border-2 ${
+                    order.order_status === 'READY_FOR_PICKUP' ? 'border-emerald-500' :
+                    order.order_status === 'PREPARING' ? 'border-amber-400' :
+                    'border-slate-200'
+                  } shadow-sm overflow-hidden flex flex-col justify-between">
+                    <div>
+                      <!-- Ticket Top Header -->
+                      <div class="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                          <span class="font-mono font-extrabold text-lg text-amber-400">${order.queue_number}</span>
+                          <span class="text-xs text-slate-300 font-medium">• ${order.student_name}</span>
+                        </div>
+                        <span class="text-[11px] text-slate-400">${timeAgo(order.created_at)}</span>
+                      </div>
+
+                      <!-- Payment Basis Highlight Bar -->
+                      <div class="px-4 py-2.5 flex items-center justify-between text-xs font-extrabold ${
+                        isCashDue
+                          ? 'bg-rose-50 text-rose-800 border-b border-rose-200'
+                          : 'bg-emerald-50 text-emerald-800 border-b border-emerald-200'
+                      }">
+                        <span>${isCashDue ? '💵 UNPAID • COLLECT CASH:' : '✅ PAID • CAMPUS LOAD:'}</span>
+                        <span class="font-mono text-sm">${formatPHP(order.total_amount)}</span>
+                      </div>
+
+                      <!-- Stall & Order Items -->
+                      <div class="p-4 space-y-2.5">
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">${stall.emoji} ${stall.name}</div>
+                        <div class="space-y-1.5">
+                          ${order.items.map(item => `
+                            <div class="flex items-start justify-between text-sm">
+                              <div>
+                                <span class="font-extrabold text-slate-900">${item.qty}x</span>
+                                <span class="font-semibold text-slate-800">${item.name}</span>
+                                <div class="text-[11px] text-slate-500 ml-5">${item.option}</div>
+                              </div>
+                              <span class="font-mono text-xs text-slate-600">${formatPHP(item.price * item.qty)}</span>
+                            </div>
+                          `).join('')}
+                        </div>
+
+                        ${order.note ? `
+                          <div class="p-2 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                            <strong>Note:</strong> ${order.note}
+                          </div>
+                        ` : ''}
+                      </div>
+                    </div>
+
+                    <!-- Vendor Status Action Buttons -->
+                    <div class="p-3 bg-slate-50 border-t border-slate-200 flex items-center gap-2">
+                      ${order.order_status === 'PENDING' ? `
+                        <button onclick="updateOrderStatus('${order.order_id}', 'PREPARING')" class="w-full py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs transition flex items-center justify-center gap-1.5">
+                          <i data-lucide="flame" class="w-4 h-4"></i>
+                          <span>Accept & Start Cooking</span>
+                        </button>
+                      ` : ''}
+
+                      ${order.order_status === 'PREPARING' ? `
+                        <button onclick="updateOrderStatus('${order.order_id}', 'READY_FOR_PICKUP')" class="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs transition flex items-center justify-center gap-1.5 shadow-sm">
+                          <i data-lucide="bell-ring" class="w-4 h-4"></i>
+                          <span>Mark Ready & Send SMS Alert</span>
+                        </button>
+                      ` : ''}
+
+                      ${order.order_status === 'READY_FOR_PICKUP' ? `
+                        <button onclick="updateOrderStatus('${order.order_id}', 'COMPLETED')" class="w-full py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs transition flex items-center justify-center gap-1.5">
+                          <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400"></i>
+                          <span>${isCashDue ? `Collect ${formatPHP(order.total_amount)} Cash & Hand Over` : 'Verify QR & Hand Over'}</span>
+                        </button>
+                      ` : ''}
+
+                      ${order.order_status === 'COMPLETED' ? `
+                        <div class="w-full text-center py-1.5 text-xs font-bold text-slate-500">
+                          ✓ Order Claimed & Settled
+                        </div>
+                      ` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function renderPickupBoardView() {
+      const readyOrders = db.orders.filter(o => o.order_status === 'READY_FOR_PICKUP');
+      const preparingOrders = db.orders.filter(o => o.order_status === 'PREPARING' || o.order_status === 'PENDING');
+
+      return `
+        <div class="bg-slate-950 text-white rounded-3xl p-5 sm:p-8 shadow-2xl border border-slate-800">
+          <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-5 mb-6">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="w-3 h-3 rounded-full bg-emerald-500 animate-ping"></span>
+                <span class="text-xs font-bold uppercase tracking-widest text-emerald-400">Canteen Overhead Monitor</span>
+              </div>
+              <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight mt-1">Live Order Pickup Queue</h1>
+            </div>
+            <div class="text-right">
+              <div class="text-xs text-slate-400">Express Pickup Window</div>
+              <div class="font-mono text-sm font-bold text-amber-400">Skip the Line • Show QR / Pay Cash</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- NOW SERVING / READY FOR PICKUP -->
+            <div class="bg-slate-900/90 rounded-2xl p-5 border border-emerald-500/40">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-extrabold text-emerald-400 flex items-center gap-2">
+                  <i data-lucide="bell-ring" class="w-5 h-5"></i>
+                  <span>READY FOR PICKUP (${readyOrders.length})</span>
+                </h2>
+                <span class="text-xs text-slate-400">Proceed to Stall Window</span>
+              </div>
+
+              ${readyOrders.length === 0 ? `
+                <div class="py-12 text-center text-slate-500 text-sm">No orders waiting at pickup window.</div>
+              ` : `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  ${readyOrders.map(o => {
+                    const stall = getStallById(o.stall_id);
+                    const isCash = o.payment_status === 'UNPAID_CASH_DUE';
+                    return `
+                      <div class="p-4 rounded-2xl bg-emerald-500/15 border-2 border-emerald-500 ready-glow">
+                        <div class="flex items-center justify-between">
+                          <span class="font-mono text-3xl font-extrabold text-white">${o.queue_number}</span>
+                          <span class="text-[10px] font-bold px-2 py-1 rounded-lg ${
+                            isCash ? 'bg-amber-500 text-slate-950' : 'bg-emerald-500 text-slate-950'
+                          }">
+                            ${isCash ? `CASH: ${formatPHP(o.total_amount)}` : 'PAID'}
+                          </span>
+                        </div>
+                        <div class="font-bold text-sm text-emerald-200 mt-2 truncate">${o.student_name}</div>
+                        <div class="text-xs text-slate-300 truncate">${stall.name}</div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </div>
+
+            <!-- PREPARING IN KITCHEN -->
+            <div class="bg-slate-900/90 rounded-2xl p-5 border border-slate-800">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-extrabold text-amber-400 flex items-center gap-2">
+                  <i data-lucide="flame" class="w-5 h-5"></i>
+                  <span>PREPARING IN KITCHEN (${preparingOrders.length})</span>
+                </h2>
+                <span class="text-xs text-slate-400">SMS sent when ready</span>
+              </div>
+
+              ${preparingOrders.length === 0 ? `
+                <div class="py-12 text-center text-slate-500 text-sm">Kitchen queue is currently clear.</div>
+              ` : `
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  ${preparingOrders.map(o => `
+                    <div class="p-3.5 rounded-2xl bg-slate-800/90 border border-slate-700">
+                      <div class="font-mono text-2xl font-extrabold text-amber-300">${o.queue_number}</div>
+                      <div class="text-xs font-semibold text-white truncate mt-1">${o.student_name}</div>
+                      <div class="text-[10px] text-slate-400 mt-0.5">${o.order_status}</div>
+                    </div>
+                  `).join('')}
+                </div>
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSplitView() {
+      return `
+        <div class="space-y-6">
+          <div class="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-center justify-between text-xs text-amber-950">
+            <div class="flex items-center gap-2">
+              <i data-lucide="sparkles" class="w-4 h-4 text-amber-600"></i>
+              <span><strong>Live Sync Presentation Mode:</strong> Place an order on the Student Mobile App (left) and watch it immediately arrive in the Vendor Kitchen Dashboard (right)!</span>
+            </div>
+          </div>
+          <div class="grid grid-cols-12 gap-6 items-start">
+            <div class="col-span-5">
+              ${renderStudentView()}
+            </div>
+            <div class="col-span-7 space-y-6">
+              ${renderMerchantView()}
+              ${renderPickupBoardView()}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 8. MODAL CONTROLS & MAIN RENDER LOOP
+    // =========================================================================
+    function openSchemaModal() {
+      document.getElementById('schema-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeSchemaModal() {
+      document.getElementById('schema-modal').classList.add('hidden');
+    }
+
+    function renderApp() {
+      const root = document.getElementById('app-root');
+      const badge = document.getElementById('merchant-badge');
+      if (badge) {
+        badge.textContent = getActiveOrdersCount();
+      }
+
+      if (uiState.activeRole === 'student') {
+        root.innerHTML = renderStudentView();
+      } else if (uiState.activeRole === 'merchant') {
+        root.innerHTML = renderMerchantView();
+      } else if (uiState.activeRole === 'board') {
+        root.innerHTML = renderPickupBoardView();
+      } else if (uiState.activeRole === 'split') {
+        root.innerHTML = renderSplitView();
+      }
+
+      lucide.createIcons();
+    }
+
+    window.onload = function () {
+      renderApp();
+    };
+  </script>
+</body>
+</html>
